@@ -89,9 +89,9 @@ def build_reference_volume(kspace, acs_mask, nKx, nKy, nKx_recon, fov_x, fov_y, 
     ref_path = output_dir / "ref_echo0.nii.gz"
     ref_path_full = output_dir / "ref_echo0_full.nii.gz"
 
-    if ref_path.exists():
-        print(f"Reference volume already present : {ref_path}")
-        return ref_path
+    # if ref_path.exists():
+    #     print(f"Reference volume already present : {ref_path}")
+    #     return ref_path
 
     print("Building reference volume from echo 0...")
 
@@ -246,9 +246,9 @@ def run_sct_deepseg(output_dir, nKy, nKx_recon, nSlice, CROP_SIZE):
     csv_path    = output_dir / "ref_echo0_centerline.csv"
     csv_path_crop = output_dir / "ref_echo0_centerline_crop.csv"
 
-    if csv_path.exists():
-        print(f"Centerline CSV already present : {csv_path}")
-        return csv_path
+    # if csv_path.exists():
+    #     print(f"Centerline CSV already present : {csv_path}")
+    #     return csv_path
 
     if not ref_path.exists():
         print(f"ERROR : reference volume not found : {ref_path}")
