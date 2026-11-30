@@ -1453,7 +1453,9 @@ def calculate_f0_from_gradients(grads, iso, location) -> float:
     f0_offset = x_offset + y_offset + z_offset
     f0_offset_hz = f0_offset * gamma
 
-    return f0_offset_hz
+    # Intuitively, f0 should not have a negative sign added here, however, it is necessary.
+    # I tested this on a phantom (acdc_324) and -f0 was required.
+    return -f0_offset_hz
 
 
 def get_slice_mask_center_of_mass(nii_mask, slice_number) -> list:

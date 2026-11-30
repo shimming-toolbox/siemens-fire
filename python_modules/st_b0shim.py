@@ -238,8 +238,9 @@ def process_acquisition(imgGroup, connection, config, mrdHeader, dset):
             for i_shim in range(n_shims):
                 i_slice = i_shim % n_slices
                 com = get_slice_mask_center_of_mass(nii_mask_res, i_slice)
-                f0 = calculate_f0_from_gradients(coefs[i_shim, 1:], isocenter, com)
-                coefs[i_shim, 0] += f0
+                coefs_shimcs_ras = [-coefs[i_shim, 1], coefs[i_shim, 2], -coefs[i_shim, 3]]  # LAI to RAS
+                f0 = calculate_f0_from_gradients(coefs_shimcs_ras, isocenter, com)
+                coefs[i_shim, 0] -= f0
 
             fname_coefs_shimcs_f0 = os.path.join(path_convert_coefs, "coefs_shimcs_f0.txt")
             write_coefs_to_text_file(coefs, fname_coefs_shimcs_f0, o_format='slicewise', sep='|')
