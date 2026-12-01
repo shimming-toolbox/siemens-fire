@@ -258,12 +258,17 @@ def run_sct_deepseg(output_dir, nKy, nKx_recon, nSlice, CROP_SIZE):
     print(f"  Input  : {ref_path}")
     print(f"  Output : {seg_path}")
 
+    env = os.environ.copy()
+    env["CUDA_VISIBLE_DEVICES"] = "0"
+    env["SCT_USE_GPU"] = "1"
+
     result = subprocess.run(
         [   "sct_deepseg",
             "canal",
             "-i", str(ref_path.resolve()),
             "-o", str(seg_path.resolve()),
         ],
+        env=env,
         capture_output=True,
         text=True
     )
