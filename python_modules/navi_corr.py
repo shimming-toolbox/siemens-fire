@@ -480,6 +480,8 @@ def process_raw(raw, mrdHeader, use_memmap=False, denoise_images=False):
         print("Applying centerline mask to navigator...")
         navigator_masked = apply_nav_mask_from_centerline(navigator, center_x_per_slice, width_x_per_slice, nSlice, nKx, nKx_recon)
         print("Centerline masking applied.")
+    else:
+        navigator_masked = navigator
 
     # --------------------------------------------------
     # PHASE EXTRACTION — unchanged from original
