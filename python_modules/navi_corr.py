@@ -67,7 +67,7 @@ def process(connection, config, mrdHeader):
     finally:
         connection.send_close()
 
-def build_reference_volume(kspace, acs_mask, nKx, nKy, nKx_recon, fov_x, fov_y, output_dir, raw, CROP_SIZE, sorted_sl_indices, dz):
+def build_reference_volume(kspace, acs_mask, nKx, nKy, nKx_recon, fov_x, fov_y, output_dir, raw, sorted_sl_indices, dz):
     """
     Reconstruct reference volume from echo 0 and save as NIfTI.
     Slices are stored in anatomical order (inf→sup) for SCT centerline detection.
@@ -87,7 +87,6 @@ def build_reference_volume(kspace, acs_mask, nKx, nKy, nKx_recon, fov_x, fov_y, 
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     ref_path = output_dir / "ref_echo0.nii.gz"
-    ref_path_full = output_dir / "ref_echo0_full.nii.gz"
 
     # if ref_path.exists():
     #     print(f"Reference volume already present : {ref_path}")
@@ -133,16 +132,10 @@ def build_reference_volume(kspace, acs_mask, nKx, nKy, nKx_recon, fov_x, fov_y, 
     images_slices = images[0, 0]   # (nSlice, nKy_recon, nKx_recon)
     print(f"  images_slices.shape : {images_slices.shape}")
 
-    # Crop parameters
-    CROP_HALF = CROP_SIZE // 2
-    x_lo  = (nKx_recon // 2) - CROP_HALF
-    y_lo  = (nKy // 2) - CROP_HALF
-
     # --------------------------------------------------
     # FILL ref_volume IN ANATOMICAL ORDER
     # --------------------------------------------------
     n_sorted   = len(sorted_sl_indices)
-    ref_volume = np.zeros((n_sorted, CROP_SIZE, CROP_SIZE), dtype=np.float32)
     ref_volume_full = np.zeros((n_sorted, nKx_recon, nKy), dtype=np.float32)
 
     for anat_idx, sl in enumerate(sorted_sl_indices):
@@ -152,10 +145,6 @@ def build_reference_volume(kspace, acs_mask, nKx, nKy, nKx_recon, fov_x, fov_y, 
 
         img_sl = images_slices[sl]               # (nKy_recon, nKx_recon)
         img_sl = img_sl / (img_sl.max() + 1e-8)  # normalize to [0,1]
-        ref_volume[anat_idx] = img_sl[
-            y_lo : y_lo + CROP_SIZE,
-            x_lo : x_lo + CROP_SIZE
-        ]
         ref_volume_full[anat_idx] = img_sl
 
     # --------------------------------------------------
@@ -165,15 +154,10 @@ def build_reference_volume(kspace, acs_mask, nKx, nKy, nKx_recon, fov_x, fov_y, 
     # --------------------------------------------------
     affine = np.diag([-pixel_size_x, pixel_size_y, dz, 1.0]).astype(np.float32)
 
-    nii = nib.Nifti1Image(ref_volume.T, affine)
-    nib.save(nii, str(ref_path))
-
     nii_full = nib.Nifti1Image(ref_volume_full.T, affine)
-    nib.save(nii_full, str(ref_path_full))
+    nib.save(nii_full, str(ref_path))
 
     print(f"\nReference volume saved : {ref_path}")
-    print(f"  shape={ref_volume.shape}  "
-          f"range=[{ref_volume.min():.4f}, {ref_volume.max():.4f}]")
 
     return ref_path
 
@@ -214,7 +198,7 @@ def compute_slice_order(acquisitions, verbose=True):
 
     return sorted_sl_indices, slice_rank, dz
 
-def run_sct_deepseg(output_dir, nKy, nKx_recon, nSlice, CROP_SIZE):
+def run_sct_deepseg(output_dir, nSlice):
     """
      Segment the spinal canal with SCT deepseg on the cropped reference volume
     (ref_echo0.nii.gz) and extract the width of the spinal canal the
@@ -244,7 +228,6 @@ def run_sct_deepseg(output_dir, nKy, nKx_recon, nSlice, CROP_SIZE):
     ref_path    = output_dir / "ref_echo0.nii.gz"
     seg_path = output_dir / "ref_echo0_seg.nii.gz"
     csv_path    = output_dir / "ref_echo0_centerline.csv"
-    csv_path_crop = output_dir / "ref_echo0_centerline_crop.csv"
 
     # if csv_path.exists():
     #     print(f"Centerline CSV already present : {csv_path}")
@@ -323,46 +306,19 @@ def run_sct_deepseg(output_dir, nKy, nKx_recon, nSlice, CROP_SIZE):
     if len(centerline) == 0:
         print("ERROR : no spinal canal detected in segmentation.")
         return None
-    
-    # Crop coordinates
-    CROP_HALF = CROP_SIZE // 2
-    x_lo_crop = (nKx_recon // 2) - CROP_HALF
-    y_lo_crop = (nKy // 2) - CROP_HALF
-
-    print("\n=== Crop → full image coordinate transformation ===")
-    print(f"  CROP_SIZE = {CROP_SIZE}")
-    print(f"  x_lo_crop = {x_lo_crop}")
-    print(f"  y_lo_crop = {y_lo_crop}")
 
     # --------------------------------------------------
-    # CSV 1 — cropped image space
-    # --------------------------------------------------
-    with open(csv_path_crop, "w") as f:
-        f.write("x_crop,y_crop,width_x,z_anat\n")
-
-        for x_crop, y_crop, width_x, z in centerline:
-            f.write(f"{x_crop:.4f},{y_crop:.4f},{width_x:.4f},{z}\n")
-
-    print(f"\nCenterline in cropped image space saved :{csv_path_crop}")
-
-    # --------------------------------------------------
-    # CSV 2 — full image space
+    # CSV — full image space
     # --------------------------------------------------
     with open(csv_path, "w") as f:
+        f.write("x,y,width_x,z\n")
 
-        for x_crop, y_crop, width_x, z in centerline:
-
-            # No flip is applied here because ref_echo0.nii.gz
-            # was not flipped before being given to SCT.
-            x_img = x_crop + x_lo_crop
-            y_img = y_crop + y_lo_crop
-
-            f.write(f"{x_img:.4f},{y_img:.4f},{width_x:.4f},{z}\n")
+        for x, y, width_x, z in centerline:
+            f.write(f"{x:.4f},{y:.4f},{width_x:.4f},{z}\n")
 
             print(
                 f"  z={z:2d} → "
-                f"crop({x_crop:.1f},{y_crop:.1f}) → "
-                f"img({x_img:.1f},{y_img:.1f})"
+                f"img({x:.1f},{y:.1f})"
                 f"width_x={width_x:.1f}"
             )
 
@@ -474,14 +430,13 @@ def process_raw(raw, mrdHeader, use_memmap=False, denoise_images=False):
     # TODO: Change this path to something else than workspaces
     # CENTERLINE_DIR = Path("/workspaces/siemens-fire/Icesimu_output/sct_centerline")
     CENTERLINE_DIR= os.path.join(dataFolder, "sct_canal_mask")
-    CROP_SIZE = 150
 
-    ref_path = build_reference_volume(kspace, acs_mask, nKx, nKy, nKx_recon, FOV_x, FOV_y, CENTERLINE_DIR, raw, CROP_SIZE, sorted_sl_indices, dz)
+    ref_path = build_reference_volume(kspace, acs_mask, nKx, nKy, nKx_recon, FOV_x, FOV_y, CENTERLINE_DIR, raw, sorted_sl_indices, dz)
     print(f"Reference volume ready : {ref_path}")
     print("SCT centerline detection will now be run on this volume.")
 
     # Run SCT centerline detection — results saved to CENTERLINE_DIR for inspection
-    csv_path = run_sct_deepseg(CENTERLINE_DIR, nKy, nKx_recon, nSlice, CROP_SIZE)
+    csv_path = run_sct_deepseg(CENTERLINE_DIR, nSlice)
 
     if csv_path is not None:
         print(f"Centerline detection successful : {csv_path}")
@@ -495,7 +450,7 @@ def process_raw(raw, mrdHeader, use_memmap=False, denoise_images=False):
     width_x_per_slice = {}
 
     if csv_path is not None:
-        df_cl = pd.read_csv(csv_path, header=None, names=["x", "y", "width_x", "z"])
+        df_cl = pd.read_csv(csv_path)
         center_x_per_slice = {int(row["z"]): float(row["x"]) for _, row in df_cl.iterrows()}
         width_x_per_slice = {int(row["z"]): float(row["width_x"]) for _, row in df_cl.iterrows()}
 
