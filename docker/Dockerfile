@@ -25,14 +25,14 @@ SHELL ["/bin/bash", "-c"]
 # Activate automatically the conda environment when the container starts
 RUN echo 'source /root/shimming-toolbox/python/etc/profile.d/conda.sh' >> ~/.bashrc
 
-# Install Nomad
-RUN mkdir -p /opt/code/nomad && \
-    git clone https://github.com/bbopt/nomad.git /opt/code/nomad && \
-    cd /opt/code/nomad && \
-    cmake -DTEST_OPENMP=OFF -DBUILD_INTERFACE_PYTHON=ON -S . -B build/release && \
-    cmake --build build/release && \
-    cmake --install build/release && \
-    pip install --user --force-reinstall interfaces/PyNomad/dist/*whl
+# # Install Nomad
+# RUN mkdir -p /opt/code/nomad && \
+#     git clone https://github.com/bbopt/nomad.git /opt/code/nomad && \
+#     cd /opt/code/nomad && \
+#     cmake -DTEST_OPENMP=OFF -DBUILD_INTERFACE_PYTHON=ON -S . -B build/release && \
+#     cmake --build build/release && \
+#     cmake --install build/release && \
+#     pip install --user --force-reinstall interfaces/PyNomad/dist/*whl
 
 # Clone the python-ismrmrd-server repository
 RUN mkdir -p /opt/code/python-ismrmrd-server && \
@@ -43,7 +43,7 @@ RUN mkdir -p /opt/code/spinalcordtoolbox && \
     # git clone --branch 7.0 --depth 1 https://github.com/spinalcordtoolbox/spinalcordtoolbox.git /opt/code/spinalcordtoolbox && \
     # git clone --branch jn/pytorch-1.13.1 --depth 1 https://github.com/spinalcordtoolbox/spinalcordtoolbox.git /opt/code/spinalcordtoolbox && \
     # git clone --branch master --depth 1 https://github.com/spinalcordtoolbox/spinalcordtoolbox.git /opt/code/spinalcordtoolbox && \
-    git clone --branch jn/pytorch-1.13.1_sct-7.4_canal https://github.com/spinalcordtoolbox/spinalcordtoolbox.git /opt/code/spinalcordtoolbox && \
+    git clone --branch jn/pytorch-1.13.1_sct-7.4_canal --depth 1 https://github.com/spinalcordtoolbox/spinalcordtoolbox.git /opt/code/spinalcordtoolbox && \
     cd /opt/code/spinalcordtoolbox && \
     ./install_sct -iygc 
 

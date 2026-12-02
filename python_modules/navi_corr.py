@@ -237,16 +237,17 @@ def run_sct_deepseg(output_dir, nSlice):
         print(f"ERROR : reference volume not found : {ref_path}")
         return None
 
-    print(f"Running sct_deepseg sc_canal_t2 ...")
+    print(f"Running sct_deepseg canal ...")
     print(f"  Input  : {ref_path}")
     print(f"  Output : {seg_path}")
 
     env = os.environ.copy()
     env["CUDA_VISIBLE_DEVICES"] = "0"
     env["SCT_USE_GPU"] = "1"
+    path_sct_binaries = "/opt/code/spinalcordtoolbox/bin"
 
     result = subprocess.run(
-        [   "sct_deepseg",
+        [   os.path.join(path_sct_binaries, "sct_deepseg"),
             "canal",
             "-i", str(ref_path.resolve()),
             "-o", str(seg_path.resolve()),
@@ -255,6 +256,8 @@ def run_sct_deepseg(output_dir, nSlice):
         capture_output=True,
         text=True
     )
+    logging.info(result.stdout)
+    logging.info(result.stderr)
 
     if result.returncode != 0:
         print("SCT deepseg failed -> check SCT installation and PATH")
