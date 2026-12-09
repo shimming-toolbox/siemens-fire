@@ -42,7 +42,7 @@ RUN mkdir -p /opt/code/python-ismrmrd-server && \
 # Clone the spinalcordtoolbox repository and install it
 RUN mkdir -p /opt/code/spinalcordtoolbox && \
     # git clone --branch 7.0 --depth 1 https://github.com/spinalcordtoolbox/spinalcordtoolbox.git /opt/code/spinalcordtoolbox && \
-    git clone --branch jn/pytorch-1.13.1 --depth 1 https://github.com/spinalcordtoolbox/spinalcordtoolbox.git /opt/code/spinalcordtoolbox && \
+    git clone --branch jn/pytorch-1.13.1_sct-7.4_canal --depth 1 https://github.com/spinalcordtoolbox/spinalcordtoolbox.git /opt/code/spinalcordtoolbox && \
     cd /opt/code/spinalcordtoolbox && \
     ./install_sct -iygc 
 
