@@ -57,4 +57,5 @@ def test_nomad(tmpdir):
     with open(fname_shim_file, "r") as f:
         lines = f.readlines()
         print(lines[0])
-        assert lines[0] == "28.000000, 0.000000, -0.004798, -0.010999, \n"
+        assert lines[0] == "-28.000000, 0.000000, 0.004798, -0.010999, \n"
+        assert lines[1] == "-286.000000, 0.000000, 0.054777, -0.125573, \n"

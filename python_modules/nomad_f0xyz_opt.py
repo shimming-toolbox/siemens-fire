@@ -200,7 +200,6 @@ def send_coefs_to_scanner(send_to_scanner_queue, print_queue, connection):
             n_currents += 1
             # x, y and z are in RAS CS, we need to convert them to the scanner CS (LAI) before sending them to the scanner
             x, y, z = gradient_to_phys_cs(*currents.currents[1:4], fname_target)
-            
             currents_xyz = [currents.currents[0], flip[0] * x, flip[1] * y, flip[2] * z]
 
             print_queue.put(f"Sending currents to scanner. gradient: {currents.currents}, world: {currents_xyz}, slice: {currents.slice}")
@@ -258,10 +257,12 @@ def stop(send_to_scanner_thread, nomad_instance_stopped, workers, result_queue, 
             for i_rep in range(nb_repetitions + 1):
                 if not np.isnan(currents_per_volume[i_slice, i_rep, 0]):
                     # Apply the flip matrix to convert from RAS to LAI
-                    f0, x, y, z, f = currents_per_volume[i_slice, i_rep, :]
-                    currents_per_volume[i_slice, i_rep, :] = [f0] + list(gradient_to_phys_cs(flip[0] * x, flip[1] * y, flip[2] * z, fname_target)) + [f]
-                    f0, x, y, z, f = all_currents[i_slice, i_rep, :]
-                    all_currents[i_slice, i_rep, :] = [f0] + list(gradient_to_phys_cs(flip[0] * x, flip[1] * y, flip[2] * z, fname_target)) + [f]
+                    f0, read_dir, phase_dir, slice_dir, f = currents_per_volume[i_slice, i_rep, :]
+                    order1_coefs_shimcs_ras = gradient_to_phys_cs(read_dir, phase_dir, slice_dir, fname_target)
+                    currents_per_volume[i_slice, i_rep, :] = [f0, order1_coefs_shimcs_ras[0] * flip[0], order1_coefs_shimcs_ras[1] * flip[1], order1_coefs_shimcs_ras[2] * flip[2], f]
+                    f0, read_dir, phase_dir, slice_dir, f = all_currents[i_slice, i_rep, :]
+                    order1_coefs_shimcs_ras = gradient_to_phys_cs(read_dir, phase_dir, slice_dir, fname_target)
+                    all_currents[i_slice, i_rep, :] = [f0, order1_coefs_shimcs_ras[0] * flip[0], order1_coefs_shimcs_ras[1] * flip[1], order1_coefs_shimcs_ras[2] * flip[2], f]
 
         np.save(fname_currents_per_volume_shimcs, currents_per_volume)
         np.save(fname_all_currents_shimcs, all_currents)
@@ -344,8 +345,10 @@ def stop(send_to_scanner_thread, nomad_instance_stopped, workers, result_queue, 
     flip = get_flip_matrix('LAI', 'SIEMENS', [1,])
     opt_currents_shimcs = copy.deepcopy(opt_currents)
     for i_slice in range(nb_slices):
-        f0, x, y, z = opt_currents[i_slice, :]
-        opt_currents_shimcs[i_slice, :] = [f0] + list(gradient_to_phys_cs(flip[0] * x, flip[1] * y, flip[2] * z, fname_target))
+        f0, read_dir, phase_dir, slice_dir = opt_currents[i_slice, :]
+        order1_coefs_shimcs_ras = gradient_to_phys_cs(read_dir, phase_dir, slice_dir, fname_target)
+        opt_currents_shimcs[i_slice, :] = [f0, order1_coefs_shimcs_ras[0] * flip[0], order1_coefs_shimcs_ras[1] * flip[1], order1_coefs_shimcs_ras[2] * flip[2]]
+
     write_text_file(opt_currents_shimcs, nb_slices, fatsat, fname_solution)
     shutil.copyfile(fname_solution, os.path.join(dataFolder, "scanner_shim.txt"))
 
@@ -1062,13 +1065,13 @@ def bb_block(block, i_slice: int, sum_cstr, send_to_scanner_queue, f_queue, resu
         # print_queue.put(f"(bb_block) Adding to result_queue for slice:{i_slice}. Ans: {ans}, coefs: {coefs}, f: {f}, repetition: {repetition}")
 
         # Add 0s for channels that are not optimized
-        coefs_to_send_to_scanner_mt = fill_non_opt_currents_with_0s(coefs, channels_to_shim)
+        coefs_to_send_to_scanner_mt2 = fill_non_opt_currents_with_0s(coefs, channels_to_shim)
         if use_f0_offset_from_gradients:
-            xyz_coefs_ras = gradient_to_phys_cs(*coefs_to_send_to_scanner_mt[1:], fname_target)
+            xyz_coefs_ras = gradient_to_phys_cs(*coefs_to_send_to_scanner_mt2[1:], fname_target)
             f0_offset = calculate_f0_from_gradients(xyz_coefs_ras, target_iso, slice_loc)
-            coefs_to_send_to_scanner_mt = [round(-f0_offset + coefs_to_send_to_scanner_mt[0])] + coefs_to_send_to_scanner_mt[1:]
+            coefs_to_send_to_scanner_mt2 = [round(-f0_offset + coefs_to_send_to_scanner_mt2[0])] + coefs_to_send_to_scanner_mt2[1:]
 
-        result_queue.put(Currents(coefs_to_send_to_scanner_mt, i_slice, f, repetition))
+        result_queue.put(Currents(coefs_to_send_to_scanner_mt2, i_slice, f, repetition))
         eval_ok[k] = 1
 
     return eval_ok
