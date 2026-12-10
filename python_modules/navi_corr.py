@@ -11,6 +11,7 @@ import nibabel as nib
 import pandas as pd
 from dipy.denoise.localpca import mppca
 import os
+import shutil
 
 from common import SiemensRAW, KSPACE_LAYOUT
 from grappa import grappa
@@ -41,6 +42,10 @@ def process(connection, config, mrdHeader):
     # Continuously parse incoming data parsed from MRD messages
     try:
         raw = SiemensRAW(mrdHeader)
+
+        # New acquisition: remove older segmentation
+        shutil.rmtree(os.path.join(dataFolder, "sct_canal_mask"), ignore_errors=True)
+
         for item in connection:
             # ----------------------------------------------------------
             # Raw k-space data messages
@@ -88,9 +93,9 @@ def build_reference_volume(kspace, acs_mask, nKx, nKy, nKx_recon, fov_x, fov_y, 
     output_dir.mkdir(parents=True, exist_ok=True)
     ref_path = output_dir / "ref_echo0.nii.gz"
 
-    # if ref_path.exists():
-    #     print(f"Reference volume already present : {ref_path}")
-    #     return ref_path
+    if ref_path.exists():
+        print(f"Reference volume already present : {ref_path}")
+        return ref_path
 
     print("Building reference volume from echo 0...")
 
@@ -229,9 +234,9 @@ def run_sct_deepseg(output_dir, nSlice):
     seg_path = output_dir / "ref_echo0_seg.nii.gz"
     csv_path    = output_dir / "ref_echo0_centerline.csv"
 
-    # if csv_path.exists():
-    #     print(f"Centerline CSV already present : {csv_path}")
-    #     return csv_path
+    if csv_path.exists():
+        print(f"Centerline CSV already present : {csv_path}")
+        return csv_path
 
     if not ref_path.exists():
         print(f"ERROR : reference volume not found : {ref_path}")
