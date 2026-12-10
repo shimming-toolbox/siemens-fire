@@ -55,6 +55,12 @@ RUN sct_deepseg spinalcord -install
 # RUN sct_deepseg sc_canal_t2 -install
 RUN sct_deepseg canal -install
 
+# Clone the sc-crop repository and install it in a dedicated Python 3.10 env
+RUN mkdir -p /opt/code/sc-crop && \
+    git clone --depth 1 https://github.com/ivadomed/sc-crop.git /opt/code/sc-crop && \
+    cd /opt/code/sc-crop && \
+    curl -fL -o model_detect_canal_sc.pt https://github.com/ivadomed/sc-crop/releases/download/r20261113/model_detect_canal_sc.pt
+
 # Install bet2
 RUN conda install -c https://fsl.fmrib.ox.ac.uk/fsldownloads/fslconda/public/ -c conda-forge fsl-bet2
 

@@ -237,9 +237,38 @@ def run_sct_deepseg(output_dir, nSlice):
         print(f"ERROR : reference volume not found : {ref_path}")
         return None
 
+    # sc_crop : crop around the canal before sct_deepseg
+    SC_PY = "/opt/code/spinalcordtoolbox/python/envs/venv_sct/bin/python"
+    SC_CROP  = "/opt/code/sc-crop/sc_crop.py"
+    SC_MODEL = "/opt/code/sc-crop/model_detect_canal_sc.pt"
+
+    crop_path     = output_dir / "ref_echo0_crop.nii.gz"
+    seg_crop_path = output_dir / "ref_echo0_crop_seg.nii.gz"
+
+    print("Running sc_crop ...")
+    crop = subprocess.run(
+        [SC_PY, SC_CROP,
+         "--image", str(ref_path.resolve()),
+         "--model", SC_MODEL,
+         "--structure", "canal",
+         "--margin", "20", "20", "10",          # mm : RL AP SI
+         "--output-dir", str(output_dir.resolve())],
+        capture_output=True, text=True,
+    )
+    logging.info(crop.stdout)
+    logging.info(crop.stderr)
+
+    use_crop = crop.returncode == 0 and crop_path.exists()
+    if not use_crop:
+        print("sc_crop failed -> running sct_deepseg on the full image")
+
+    deepseg_in  = crop_path if use_crop else ref_path
+    deepseg_out = seg_crop_path if use_crop else seg_path
+
+    # sct_deepseg canal
     print(f"Running sct_deepseg canal ...")
-    print(f"  Input  : {ref_path}")
-    print(f"  Output : {seg_path}")
+    print(f"  Input  : {deepseg_in}")
+    print(f"  Output : {deepseg_out}")
 
     env = os.environ.copy()
     env["CUDA_VISIBLE_DEVICES"] = "0"
@@ -249,8 +278,8 @@ def run_sct_deepseg(output_dir, nSlice):
     result = subprocess.run(
         [   os.path.join(path_sct_binaries, "sct_deepseg"),
             "canal",
-            "-i", str(ref_path.resolve()),
-            "-o", str(seg_path.resolve()),
+            "-i", str(deepseg_in.resolve()),
+            "-o", str(deepseg_out.resolve()),
         ],
         env=env,
         capture_output=True,
@@ -262,11 +291,16 @@ def run_sct_deepseg(output_dir, nSlice):
     if result.returncode != 0:
         print("SCT deepseg failed -> check SCT installation and PATH")
         return None
-    
     # Find SCT output segmentation
-    if not seg_path.exists():
-        print(f"SCT segmentation not found : {seg_path}")
+    if not deepseg_out.exists():
+        print(f"SCT segmentation not found : {deepseg_out}")
         return None
+
+    # Uncrop: resample the segmentation back to ref_echo0 space
+    if use_crop:
+        from nibabel.processing import resample_from_to
+        seg_full = resample_from_to(nib.load(deepseg_out), nib.load(ref_path), order=0)  # nearest neighbour
+        nib.save(seg_full, seg_path)
 
     # Load segmentation
     seg_img = nib.load(seg_path)
