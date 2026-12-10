@@ -417,14 +417,11 @@ def process_raw(raw, mrdHeader, use_memmap=False, denoise_images=False):
     if use_memmap:
         dims = raw._get_kspace_dims()
         nav_dims = raw._get_nav_dims()
-        img_dims = dims[:-1] # same shape, except coils
         kspace = np.memmap("kspace.dat", mode='w+', dtype=np.complex64, shape=dims)
         navigator = np.memmap("navigator.dat", mode='w+', dtype=np.complex64, shape=nav_dims)
         corrected = np.memmap("corrected.dat", mode='w+', dtype=np.complex64, shape=kspace.shape)
-        images = np.memmap("images.dat", mode='w+', dtype=np.float32, shape=img_dims)
     else:
         corrected = np.zeros_like(kspace)
-        images = np.zeros(img_dims)
 
     kspace, navigator, acs_mask = raw.build_kspace(kspace=kspace, navigator=navigator)
 
@@ -545,17 +542,16 @@ def process_raw(raw, mrdHeader, use_memmap=False, denoise_images=False):
     # Walsh coil combination
     print("  Using Inati coil combination with prewhitening...")
 
+    images = np.zeros((n_echo, n_slice, nKy, nKx_recon), dtype=np.float32)
     for e_start in range(0, n_echo, echo_step):
         e_end = min(e_start + echo_step, n_echo)
         for s_start in range(0, n_slice, slice_step):
             s_end = min(s_start + slice_step, n_slice)
             data_chunk = corrected[e_start:e_end, s_start:s_end, ...]
+            # Remove readout oversampling by cropping
+            data_chunk = remove_oversampling(data_chunk, nKx, nKx_recon, 3) 
 
             images[e_start:e_end, s_start:s_end, :, :] = coil_combination_Inati(data_chunk, noise_data=None)
-
-    # Remove readout oversampling by cropping
-    # new memmap needed here?
-    images = remove_oversampling(images, nKx, nKx_recon, 3)
 
     if denoise_images:
         print("Denoising...")
@@ -626,7 +622,7 @@ def remove_oversampling(data, nKx, nKx_recon, readout_axis):
     
     return data.take(np.arange(start, start+nKx_recon), axis=readout_axis)
 
-def coil_combination_Inati(data, noise_data=None, smoothing=5, niter=3):
+def coil_combination_Inati(data, noise_data=None, smoothing=5, niter=3, ref_echo=0):
     """
     Coil combination using Inati iterative method with prewhitening.
     Pipeline :
@@ -639,14 +635,14 @@ def coil_combination_Inati(data, noise_data=None, smoothing=5, niter=3):
     data (echo, slice, y, x, coils): complex coil images
     noise_data (nCoils, nSamples): raw.noise.data
     smoothing (int or 3-element array): smoothing kernel (z, y, x) for CSM estimation.
-        Use e.g. (1, smoothing, smoothing) to disable smoothing across slices.
+        Use (1, smoothing, smoothing) to disable smoothing across slices.
     niter (int): Walsh power iterations (default 3)
 
     Returns
     -------
     combined (rep, echo, slice, y, x): magnitude combined image
     """
-    echo, n_slices, y, x, _ = data.shape
+    n_echo, n_slices, y, x, _ = data.shape
 
     # Prewhitening matrix
     if noise_data is not None:
@@ -655,23 +651,26 @@ def coil_combination_Inati(data, noise_data=None, smoothing=5, niter=3):
     else:
         dmtx = None
 
-    combined = np.zeros((echo, n_slices, y, x), dtype=np.float32)
+    # Tous les échos : (echo, slice, y, x, coils) -> (echo, coils, slice, y, x)
+    img = np.ascontiguousarray(np.moveaxis(np.asarray(data), -1, 1), dtype=np.complex64)
 
-    for e in range(echo):
-        # (slice, y, x, coils) -> (coils, slice, y, x)
-        img_coils = np.moveaxis(data[e], -1, 0)
+    if dmtx is not None:
+        for e in range(n_echo):
+            img[e] = coils.apply_prewhitening(img[e], dmtx)
 
-        if dmtx is not None:
-            img_coils = coils.apply_prewhitening(img_coils, dmtx)
+    # Sensitivity maps estimated on the first echo only: img[ref_echo] = (coils, slice, y, x)
+    coil_map, _ = coils.calculate_csm_inati_iter(
+        img[ref_echo],
+        smoothing=(1, smoothing, smoothing),  # pas de lissage entre coupes
+        niter=niter,
+        thresh=1e-3,
+    )
+    coil_map_conj = np.conj(coil_map).astype(np.complex64)
 
-        _, combined_complex = coils.calculate_csm_inati_iter(
-            img_coils,
-            smoothing=(1, smoothing, smoothing), # don't smooth over slices, because they might be interleaved
-            niter=niter,
-            thresh=1e-3
-        )
-
-        combined[e] = np.abs(combined_complex)
+    # 2) Mêmes cartes appliquées à chaque écho
+    combined = np.empty((n_echo, n_slices, y, x), dtype=np.float32)
+    for e in range(n_echo):
+        combined[e] = np.abs((img[e] * coil_map_conj).sum(axis=0))
 
     return combined
 
